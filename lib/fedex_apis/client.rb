@@ -41,7 +41,8 @@ module FedexApis
           response = Request::Token.new(@options).run
           @cached_token = Resource::Token.new(JSON.parse(response.body))
           expires_in = @cached_token.expires_in.to_i
-          @token_expires_at = Time.now + [expires_in - TOKEN_EXPIRY_BUFFER, 0].max
+          # @token_expires_at = Time.now + [expires_in - TOKEN_EXPIRY_BUFFER, 0].max
+          @token_expires_at = Time.now + 60 # force expire after 1 minute as a test
         end
 
         @cached_token
