@@ -22,17 +22,29 @@ require_relative 'resource/document_upload'
 module FedexApis
   class Client
     OPTIONS = %i[host client_id client_secret account_number].freeze
+    TOKEN_EXPIRY_BUFFER = 60 # Refresh 60 seconds before actual expiration
 
     attr_accessor :options
 
     def initialize(options = {})
       @options = options
+      @cached_token = nil
+      @token_expires_at = nil
+      @token_mutex = Mutex.new
       load_env_options
     end
 
-    def token
-      response = Request::Token.new(@options).run
-      Resource::Token.new(JSON.parse(response.body))
+    def token(force_refresh: false)
+      @token_mutex.synchronize do
+        if force_refresh || token_expired?
+          response = Request::Token.new(@options).run
+          @cached_token = Resource::Token.new(JSON.parse(response.body))
+          expires_in = @cached_token.expires_in.to_i
+          @token_expires_at = Time.now + [expires_in - TOKEN_EXPIRY_BUFFER, 0].max
+        end
+
+        @cached_token
+      end
     end
 
     def rate(params)
@@ -114,6 +126,10 @@ module FedexApis
     end
 
     private
+
+    def token_expired?
+      @cached_token.nil? || @token_expires_at.nil? || Time.now >= @token_expires_at
+    end
 
     def load_env_options
       OPTIONS.each do |option|
